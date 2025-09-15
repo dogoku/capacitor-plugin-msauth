@@ -9,6 +9,9 @@ interface WebBaseOptions extends BaseOptions {
 
 interface WebLoginOptions extends WebBaseOptions {
   scopes: string[];
+  forceInteractive?: boolean;
+  prompt?: 'select_account' | 'login' | 'consent' | 'none' | 'create';
+  extraQueryParameters?: Record<string, string>;
 }
 
 type WebLogoutOptions = WebBaseOptions;
@@ -24,6 +27,10 @@ export class MsAuth extends WebPlugin implements MsAuthPlugin {
     const context = this.createContext(options);
 
     try {
+      if (options.forceInteractive) {
+        return await this.acquireTokenInteractively(context, options);
+      }
+
       return await this.acquireTokenSilently(context, options.scopes).catch(() =>
         this.acquireTokenInteractively(context, options),
       );
@@ -72,8 +79,9 @@ export class MsAuth extends WebPlugin implements MsAuthPlugin {
   private async acquireTokenInteractively(context: PublicClientApplication, options: WebLoginOptions): Promise<AuthResult> {
     const { accessToken, idToken } = await context.acquireTokenPopup({
       scopes: options.scopes,
-      prompt: 'select_account',
+      prompt: options.prompt ?? 'select_account',
       extraQueryParameters: options.extraQueryParameters,
+      account: context.getAllAccounts()[0],
     });
 
     return { accessToken, idToken, scopes: options.scopes };

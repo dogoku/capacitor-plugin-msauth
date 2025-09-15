@@ -52,6 +52,8 @@ public class MsAuthPlugin extends Plugin {
                 return;
             }
 
+            boolean forceInteractive = call.getBoolean("forceInteractive", false);
+
             Prompt prompt = Prompt.SELECT_ACCOUNT;
             if (call.hasOption("prompt")) {
                 switch (call.getString("prompt").toLowerCase()) {
@@ -93,7 +95,7 @@ public class MsAuthPlugin extends Plugin {
                 }
             }
 
-            this.acquireToken(context, call.getArray("scopes").toList(), prompt, extraQueryParameters, tokenResult -> {
+            this.acquireToken(context, call.getArray("scopes").toList(), prompt, extraQueryParameters, forceInteractive, tokenResult -> {
                     if (tokenResult != null) {
                         JSObject result = new JSObject();
                         result.put("accessToken", tokenResult.getAccessToken());
@@ -160,12 +162,13 @@ public class MsAuthPlugin extends Plugin {
         List<String> scopes,
         Prompt prompt,
         Map<String, String> extraQueryParameters,
+        boolean forceInteractive,
         final TokenResultCallback callback
     ) throws MsalException, InterruptedException {
         String authority = getAuthorityUrl(context);
 
         ICurrentAccountResult result = context.getCurrentAccount();
-        if (result.getCurrentAccount() != null) {
+        if (!forceInteractive && result.getCurrentAccount() != null) {
             try {
                 Logger.info("Starting silent login flow");
                 AcquireTokenSilentParameters.Builder builder = new AcquireTokenSilentParameters.Builder()

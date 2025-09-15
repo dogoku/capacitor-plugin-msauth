@@ -15,6 +15,7 @@ public class MsAuthPlugin: CAPPlugin {
         }
 
         let scopes = call.getArray("scopes", String.self) ?? []
+        let forceInteractive = call.getBool("forceInteractive") ?? false
 
         var promptType: MSALPromptType = .selectAccount
         if let prompt = call.getString("prompt")?.lowercased() {
@@ -58,7 +59,7 @@ public class MsAuthPlugin: CAPPlugin {
         }
 
         loadCurrentAccount(applicationContext: context) { (account) in
-            guard let currentAccount = account else {
+            guard !forceInteractive, let currentAccount = account else {
                 self.acquireTokenInteractively(applicationContext: context, scopes: scopes, promptType: promptType, extraQueryParameters: extraQueryParameters, completion: completion)
                 return
             }
