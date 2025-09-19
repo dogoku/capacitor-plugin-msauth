@@ -16,6 +16,7 @@ export interface LoginOptions extends BaseOptions {
   scopes?: string[];
   prompt?: 'login' | 'none' | 'consent' | 'create' | 'select_account';
   forceInteractive?: boolean;
+  loginHint?: string;
 }
 
 export type LogoutOptions = BaseOptions;

@@ -17,6 +17,7 @@ public class MsAuthPlugin: CAPPlugin {
         let scopes = call.getArray("scopes", String.self) ?? []
         let forceInteractive = call.getBool("forceInteractive") ?? false
         let ephemeral = call.getBool("preferEphemeralSession") ?? false
+        let loginHint = call.getString("loginHint") ?? nil
 
         var promptType: MSALPromptType = .selectAccount
         if let prompt = call.getString("prompt")?.lowercased() {
@@ -61,11 +62,11 @@ public class MsAuthPlugin: CAPPlugin {
 
         loadCurrentAccount(applicationContext: context) { (account) in
             guard !forceInteractive, let currentAccount = account else {
-                self.acquireTokenInteractively(applicationContext: context, scopes: scopes, promptType: promptType, ephemeral: ephemeral, extraQueryParameters: extraQueryParameters, completion: completion)
+                self.acquireTokenInteractively(applicationContext: context, scopes: scopes, promptType: promptType, ephemeral: ephemeral, loginHint: loginHint, extraQueryParameters: extraQueryParameters, completion: completion)
                 return
             }
 
-            self.acquireTokenSilently(applicationContext: context, scopes: scopes, account: currentAccount, ephemeral: ephemeral, extraQueryParameters: extraQueryParameters, completion: completion)
+            self.acquireTokenSilently(applicationContext: context, scopes: scopes, account: currentAccount, ephemeral: ephemeral, loginHint: loginHint, extraQueryParameters: extraQueryParameters, completion: completion)
         }
     }
 
@@ -267,7 +268,7 @@ public class MsAuthPlugin: CAPPlugin {
 
     }
 
-    func acquireTokenInteractively(applicationContext: MSALPublicClientApplication, scopes: [String], promptType: MSALPromptType, ephemeral: Bool, extraQueryParameters: [String: String]? = nil, completion: @escaping (MSALResult?) -> Void) {
+    func acquireTokenInteractively(applicationContext: MSALPublicClientApplication, scopes: [String], promptType: MSALPromptType, ephemeral: Bool, loginHint: String?, extraQueryParameters: [String: String]? = nil, completion: @escaping (MSALResult?) -> Void) {
         guard let bridgeViewController = bridge?.viewController else {
             print("Unable to get Capacitor bridge.viewController")
 
@@ -280,6 +281,10 @@ public class MsAuthPlugin: CAPPlugin {
         let parameters = MSALInteractiveTokenParameters(scopes: scopes, webviewParameters: wvParameters)
 
         parameters.promptType = promptType
+
+        if let loginHint = loginHint, !loginHint.isEmpty {
+            parameters.loginHint = loginHint
+        }
 
         if let extraQueryParameters = extraQueryParameters, !extraQueryParameters.isEmpty {
             parameters.extraQueryParameters = extraQueryParameters
@@ -304,7 +309,7 @@ public class MsAuthPlugin: CAPPlugin {
         }
     }
 
-    func acquireTokenSilently(applicationContext: MSALPublicClientApplication, scopes: [String], account: MSALAccount, ephemeral: Bool, extraQueryParameters: [String: String]? = nil, completion: @escaping (MSALResult?) -> Void) {
+    func acquireTokenSilently(applicationContext: MSALPublicClientApplication, scopes: [String], account: MSALAccount, ephemeral: Bool, loginHint: String?, extraQueryParameters: [String: String]? = nil, completion: @escaping (MSALResult?) -> Void) {
         let parameters = MSALSilentTokenParameters(scopes: scopes, account: account)
 
         applicationContext.acquireTokenSilent(with: parameters) { (result, error) in
@@ -316,7 +321,7 @@ public class MsAuthPlugin: CAPPlugin {
 
                     if nsError.code == MSALError.interactionRequired.rawValue {
                         DispatchQueue.main.async {
-                            self.acquireTokenInteractively(applicationContext: applicationContext, scopes: scopes, promptType: .promptIfNecessary, ephemeral: ephemeral, extraQueryParameters: extraQueryParameters, completion: completion)
+                            self.acquireTokenInteractively(applicationContext: applicationContext, scopes: scopes, promptType: .promptIfNecessary, ephemeral: ephemeral, loginHint: loginHint, extraQueryParameters: extraQueryParameters, completion: completion)
                         }
                         return
                     }

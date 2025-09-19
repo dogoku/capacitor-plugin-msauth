@@ -53,6 +53,7 @@ public class MsAuthPlugin extends Plugin {
             }
 
             boolean forceInteractive = call.getBoolean("forceInteractive", false);
+            String loginHint = call.getString("loginHint", null);
 
             Prompt prompt = Prompt.SELECT_ACCOUNT;
             if (call.hasOption("prompt")) {
@@ -95,7 +96,7 @@ public class MsAuthPlugin extends Plugin {
                 }
             }
 
-            this.acquireToken(context, call.getArray("scopes").toList(), prompt, extraQueryParameters, forceInteractive, tokenResult -> {
+            this.acquireToken(context, call.getArray("scopes").toList(), prompt, extraQueryParameters, forceInteractive, loginHint, tokenResult -> {
                     if (tokenResult != null) {
                         JSObject result = new JSObject();
                         result.put("accessToken", tokenResult.getAccessToken());
@@ -163,6 +164,7 @@ public class MsAuthPlugin extends Plugin {
         Prompt prompt,
         Map<String, String> extraQueryParameters,
         boolean forceInteractive,
+        String loginHint,
         final TokenResultCallback callback
     ) throws MsalException, InterruptedException {
         String authority = getAuthorityUrl(context);
@@ -194,6 +196,24 @@ public class MsAuthPlugin extends Plugin {
         }
 
         Logger.info("Starting interactive login flow");
+        IAccount acc = result.getCurrentAccount();
+
+        String username = "";
+        String primaryEmail = "";
+
+        if (acc != null) {
+            username = acc != null ? acc.getUsername() : null; // returns "missing from response token"
+            Map<String, ?> claims = acc.getClaims();
+            if (claims != null && claims.containsKey("emails")) {
+                List<String> emails = (List<String>) claims.get("emails");
+                if (emails != null && !emails.isEmpty()) {
+                    primaryEmail = emails.get(0);
+                }
+            }
+        }
+
+        String defaultHint = username.equalsIgnoreCase("missing from response token") ? primaryEmail : username;
+
         AcquireTokenParameters.Builder params = new AcquireTokenParameters.Builder()
             .startAuthorizationFromActivity(this.getActivity())
             .withScopes(scopes)
@@ -232,9 +252,9 @@ public class MsAuthPlugin extends Plugin {
             );
         }
 
-        if (result.getCurrentAccount() != null) {
+        if (loginHint != null || result.getCurrentAccount() != null) {
             // Set loginHint otherwise MSAL throws an exception because of mismatched account
-            params.withLoginHint(result.getCurrentAccount().getUsername());
+            params.withLoginHint(loginHint != null ? loginHint : defaultHint);
         }
 
         context.acquireToken(params.build());
