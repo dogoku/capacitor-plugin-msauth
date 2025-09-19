@@ -8,6 +8,7 @@ export interface BaseOptions {
   keyHash?: string;
   brokerRedirectUriRegistered?: boolean;
   extraQueryParameters?: { [key: string]: string }
+  preferEphemeralSession?: boolean;
 }
 
 export interface LoginOptions extends BaseOptions {

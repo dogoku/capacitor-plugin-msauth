@@ -16,6 +16,7 @@ public class MsAuthPlugin: CAPPlugin {
 
         let scopes = call.getArray("scopes", String.self) ?? []
         let forceInteractive = call.getBool("forceInteractive") ?? false
+        let ephemeral = call.getBool("preferEphemeralSession") ?? false
 
         var promptType: MSALPromptType = .selectAccount
         if let prompt = call.getString("prompt")?.lowercased() {
@@ -60,11 +61,11 @@ public class MsAuthPlugin: CAPPlugin {
 
         loadCurrentAccount(applicationContext: context) { (account) in
             guard !forceInteractive, let currentAccount = account else {
-                self.acquireTokenInteractively(applicationContext: context, scopes: scopes, promptType: promptType, extraQueryParameters: extraQueryParameters, completion: completion)
+                self.acquireTokenInteractively(applicationContext: context, scopes: scopes, promptType: promptType, ephemeral: ephemeral, extraQueryParameters: extraQueryParameters, completion: completion)
                 return
             }
 
-            self.acquireTokenSilently(applicationContext: context, scopes: scopes, account: currentAccount, extraQueryParameters: extraQueryParameters, completion: completion)
+            self.acquireTokenSilently(applicationContext: context, scopes: scopes, account: currentAccount, ephemeral: ephemeral, extraQueryParameters: extraQueryParameters, completion: completion)
         }
     }
 
@@ -79,6 +80,8 @@ public class MsAuthPlugin: CAPPlugin {
             return
         }
 
+        let ephemeral = call.getBool("preferEphemeralSession") ?? false
+
         loadCurrentAccount(applicationContext: context) { (account) in
             guard let currentAccount = account else {
                 call.reject("Nothing to sign-out from.")
@@ -87,6 +90,7 @@ public class MsAuthPlugin: CAPPlugin {
 
             do {
                 let wvParameters = MSALWebviewParameters(authPresentationViewController: bridgeViewController)
+                wvParameters.prefersEphemeralWebBrowserSession = ephemeral
                 let signoutParameters = MSALSignoutParameters(webviewParameters: wvParameters)
                 signoutParameters.signoutFromBrowser = false // set this to true if you also want to signout from browser or webview
 
@@ -116,12 +120,15 @@ public class MsAuthPlugin: CAPPlugin {
             return
         }
 
+        let ephemeral = call.getBool("preferEphemeralSession") ?? false
+
         do {
             let accounts = try context.allAccounts()
             var completed = 0
 
             accounts.forEach {
                 let wvParameters = MSALWebviewParameters(authPresentationViewController: bridgeViewController)
+                wvParameters.prefersEphemeralWebBrowserSession = ephemeral
                 let signoutParameters = MSALSignoutParameters(webviewParameters: wvParameters)
                 signoutParameters.signoutFromBrowser = false // set this to true if you also want to signout from browser or webview
 
@@ -260,7 +267,7 @@ public class MsAuthPlugin: CAPPlugin {
 
     }
 
-    func acquireTokenInteractively(applicationContext: MSALPublicClientApplication, scopes: [String], promptType: MSALPromptType, extraQueryParameters: [String: String]? = nil, completion: @escaping (MSALResult?) -> Void) {
+    func acquireTokenInteractively(applicationContext: MSALPublicClientApplication, scopes: [String], promptType: MSALPromptType, ephemeral: Bool, extraQueryParameters: [String: String]? = nil, completion: @escaping (MSALResult?) -> Void) {
         guard let bridgeViewController = bridge?.viewController else {
             print("Unable to get Capacitor bridge.viewController")
 
@@ -269,6 +276,7 @@ public class MsAuthPlugin: CAPPlugin {
         }
 
         let wvParameters = MSALWebviewParameters(authPresentationViewController: bridgeViewController)
+        wvParameters.prefersEphemeralWebBrowserSession = ephemeral
         let parameters = MSALInteractiveTokenParameters(scopes: scopes, webviewParameters: wvParameters)
 
         parameters.promptType = promptType
@@ -296,7 +304,7 @@ public class MsAuthPlugin: CAPPlugin {
         }
     }
 
-    func acquireTokenSilently(applicationContext: MSALPublicClientApplication, scopes: [String], account: MSALAccount, extraQueryParameters: [String: String]? = nil, completion: @escaping (MSALResult?) -> Void) {
+    func acquireTokenSilently(applicationContext: MSALPublicClientApplication, scopes: [String], account: MSALAccount, ephemeral: Bool, extraQueryParameters: [String: String]? = nil, completion: @escaping (MSALResult?) -> Void) {
         let parameters = MSALSilentTokenParameters(scopes: scopes, account: account)
 
         applicationContext.acquireTokenSilent(with: parameters) { (result, error) in
@@ -308,7 +316,7 @@ public class MsAuthPlugin: CAPPlugin {
 
                     if nsError.code == MSALError.interactionRequired.rawValue {
                         DispatchQueue.main.async {
-                            self.acquireTokenInteractively(applicationContext: applicationContext, scopes: scopes, promptType: .selectAccount, extraQueryParameters: extraQueryParameters, completion: completion)
+                            self.acquireTokenInteractively(applicationContext: applicationContext, scopes: scopes, promptType: .promptIfNecessary, ephemeral: ephemeral, extraQueryParameters: extraQueryParameters, completion: completion)
                         }
                         return
                     }

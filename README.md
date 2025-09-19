@@ -85,6 +85,7 @@ const result = await MsAuthPlugin.login({
     authorityUrl: '<To sign the user into a specific CIAM tenant, configure with a specific authority. For example: https://xxx.ciamlogin.com/dddd5555-eeee-6666-ffff-00001111aaaa>',
     extraQueryParameters: { 'ui_locales': 'el' }, // optionally set UI language
     forceInteractive: true // optionally, force interactive even when logged in (e.g when you want to open a Reset Password flow)
+    preferEphemeralSession: true // iOS only, set prefersEphemeralWebBrowserSession, to prevent warning popup and not share sessions with Safari
 });
 
 const accessToken = result.accessToken;
