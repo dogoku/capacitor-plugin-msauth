@@ -1,6 +1,7 @@
 package nl.recognize.msauthplugin;
 
 import android.Manifest;
+import androidx.annotation.Nullable;
 import androidx.annotation.NonNull;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Logger;
@@ -151,7 +152,77 @@ public class MsAuthPlugin extends Plugin {
 
     @PluginMethod
     public void logoutAll(final PluginCall call) {
-        logout(call);
+        try {
+            final ISingleAccountPublicClientApplication app = this.createContextFromPluginCall(call);
+            if (app == null) {
+                call.reject("Context was null");
+                return;
+            }
+            // Kick off the loop
+            signOutUntilNone(app, call, 3, /*lastAccountId*/ null);
+        } catch (Exception ex) {
+            Logger.error("Exception occurred during logout", ex);
+            call.reject("Unable to fetch context.");
+        }
+    }
+
+
+    /**
+     * Repeats: getCurrentAccountAsync -> if exists, signOut -> repeat.
+     * Stops when no account remains or maxAttempts reached (safety valve).
+     */
+    private void signOutUntilNone(
+            final ISingleAccountPublicClientApplication app,
+            final PluginCall call,
+            final int attemptsLeft,
+            @Nullable final String lastAccountId
+    ) {
+        if (attemptsLeft <= 0) {
+            call.reject("Sign-out loop exceeded attempts; possible broker issue.");
+            return;
+        }
+
+        app.getCurrentAccountAsync(new ISingleAccountPublicClientApplication.CurrentAccountCallback() {
+            @Override public void onAccountLoaded(@Nullable IAccount activeAccount) {
+                if (activeAccount == null) {
+                    // We're done — no more accounts surfacing as current.
+                    call.resolve();
+                    return;
+                }
+
+                // Optional: detect if we’re stuck seeing the same account repeatedly
+                final String currentId = safeAccountId(activeAccount);
+                if (lastAccountId != null && lastAccountId.equals(currentId)) {
+                    Logger.warn("Same account still present after sign-out attempt.");
+                }
+
+                // Sign out this one, then check again
+                app.signOut(new ISingleAccountPublicClientApplication.SignOutCallback() {
+                    @Override public void onSignOut() {
+                        // After sign-out, immediately re-check
+                        signOutUntilNone(app, call, attemptsLeft - 1, currentId);
+                    }
+
+                    @Override public void onError(@NonNull MsalException ex) {
+                        Logger.error("Error during sign-out", ex);
+                        call.reject("Unable to sign out.");
+                    }
+                });
+            }
+
+            @Override public void onAccountChanged(@Nullable IAccount prior, @Nullable IAccount current) {
+                // Not needed for this flow
+            }
+
+            @Override public void onError(@NonNull MsalException exception) {
+                Logger.error("Error fetching current account", exception);
+                call.reject("Unable to fetch current account.");
+            }
+        });
+    }
+
+    private @Nullable String safeAccountId(@NonNull IAccount a) {
+        try { return a.getId(); } catch (Throwable t) { return null; }
     }
 
     protected String getAuthorityUrl(ISingleAccountPublicClientApplication context) {
