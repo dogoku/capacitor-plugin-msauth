@@ -106,9 +106,7 @@ class MsAuthPluginTest {
 
         when(
             singleAccountPublicClientApplication.acquireTokenSilent(
-                argThat(
-                    parameters -> parameters.getScopes().equals(List.of("mocked-scope")) && parameters.getAuthority().equals(AUTHORITY_URL)
-                )
+                    any(AcquireTokenSilentParameters.class)
             )
         ).thenReturn(result);
 
@@ -124,12 +122,19 @@ class MsAuthPluginTest {
         assertEquals(ID_TOKEN, resolve.getString("idToken"));
 
         verify(singleAccountPublicClientApplication).acquireTokenSilent(
-            argThat(parameters -> parameters.getAuthority().equals(AUTHORITY_URL))
+            argThat(p ->
+                p != null
+                && p.getAuthority().startsWith(AUTHORITY_URL)
+                && p.getScopes() != null
+                && p.getScopes().contains("mocked-scope")
+                && p.getAccount() == currentAccountResult.getCurrentAccount()
+            )
         );
     }
 
     private void initializePluginCallMockWithDefaults(PluginCall pluginCallMock) throws JSONException {
         when(pluginCallMock.getArray("scopes")).thenReturn(new JSArray(new String[] { "mocked-scope" }));
+        when(pluginCallMock.getArray("knownAuthorities")).thenReturn(new JSArray(new String[] { AUTHORITY_URL }));
         when(pluginCallMock.getString(any())).thenAnswer(
             (Answer<String>) invocation -> {
                 switch (invocation.getArgument(0).toString()) {

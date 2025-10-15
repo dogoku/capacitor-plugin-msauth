@@ -1,8 +1,12 @@
 package nl.recognize.msauthplugin;
 
 import android.Manifest;
+import android.util.Log;
+
 import androidx.annotation.Nullable;
 import androidx.annotation.NonNull;
+
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Logger;
 import com.getcapacitor.Plugin;
@@ -23,6 +27,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Iterator;
 import java.util.ArrayList;
+import java.util.Objects;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -34,6 +40,10 @@ import org.json.JSONObject;
 public class MsAuthPlugin extends Plugin {
 
     private final PublicClientApplicationFactory publicClientApplicationFactory;
+
+    private String tenant;
+
+    private String authority;
 
     public MsAuthPlugin() {
         this(new DefaultPublicClientApplicationFactory());
@@ -238,15 +248,30 @@ public class MsAuthPlugin extends Plugin {
         String loginHint,
         final TokenResultCallback callback
     ) throws MsalException, InterruptedException {
-        String authority = getAuthorityUrl(context);
+        String authorityUrl = getAuthorityUrl(context);
 
         ICurrentAccountResult result = context.getCurrentAccount();
         if (!forceInteractive && result.getCurrentAccount() != null) {
             try {
+                IAccount currAccount = result.getCurrentAccount();
+                String currPolicy = (String) Objects.requireNonNull(currAccount.getClaims()).get("tfp");
+                String currUrl = this.authority + "/" + this.tenant + "/" + currPolicy;
+                if (!authorityUrl.equals(currUrl)) {
+                    Logger.info("using current account authority url, due to mismatch. This is probably due to 2FA/Biometric");
+                    Logger.info("GivenURL: " + authorityUrl);
+                    Logger.info("CurrentURL: " + currUrl);
+
+                    authorityUrl = currUrl;
+                }
+            } catch (NullPointerException ex) {
+                Logger.error("no authority found");
+            }
+
+            try {
                 Logger.info("Starting silent login flow");
                 AcquireTokenSilentParameters.Builder builder = new AcquireTokenSilentParameters.Builder()
                     .withScopes(scopes)
-                    .fromAuthority(authority)
+                    .fromAuthority(authorityUrl)
                     .forAccount(result.getCurrentAccount());
 
                 AcquireTokenSilentParameters parameters = builder.build();
@@ -340,6 +365,7 @@ public class MsAuthPlugin extends Plugin {
         String authorityTypeString = call.getString("authorityType", AuthorityType.AAD.name());
         String authorityUrl = call.getString("authorityUrl");
         Boolean brokerRedirectUriRegistered = call.getBoolean("brokerRedirectUriRegistered", false);
+        JSArray knownAuthorities = call.getArray("knownAuthorities");
 
         if (keyHash == null || keyHash.length() == 0) {
             call.reject("Invalid key hash specified.");
@@ -358,7 +384,22 @@ public class MsAuthPlugin extends Plugin {
             return null;
         }
 
-        return this.createContext(clientId, domainHint, tenant, authorityType, authorityUrl, keyHash, brokerRedirectUriRegistered);
+        ISingleAccountPublicClientApplication app = this.createContext(
+            clientId, domainHint, tenant, authorityType, authorityUrl, keyHash, brokerRedirectUriRegistered
+        );
+
+        this.tenant = tenant;
+        if (knownAuthorities != null) {
+            this.authority = knownAuthorities.getString(0);
+        } else {
+            this.authority = "https://emergowealth.b2clogin.com";
+        }
+
+        if (!this.authority.startsWith("https://")) {
+            this.authority = "https://" + this.authority;
+        }
+
+        return app;
     }
 
     private ISingleAccountPublicClientApplication createContext(
