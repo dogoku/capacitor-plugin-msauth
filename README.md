@@ -1,6 +1,17 @@
 # Capacitor Plugin MS auth
 This plugin contains an implementation of MSAL for Capacitor.
 
+## Requirements
+
+Version 5 of this plugin requires:
+
+* Capacitor 8
+* Node.js 22 or newer
+* Android API 24 or newer, with compile and target SDK 36
+* iOS 15 or newer and Xcode 26 or newer
+
+The iOS implementation supports both Swift Package Manager and CocoaPods. New Capacitor 8 applications use Swift Package Manager by default.
+
 ## Installation
 * `yarn add @recognizebv/capacitor-plugin-msauth`
 * `npx cap sync`
@@ -58,22 +69,18 @@ Note that there are two placeholders, one for you package name and one for the k
 allprojects {
     repositories {
         maven {
-            url 'https://pkgs.dev.azure.com/MicrosoftDeviceSDK/DuoSDK-Public/_packaging/Duo-SDK-Feed/maven/v1'
+            url = 'https://pkgs.dev.azure.com/MicrosoftDeviceSDK/DuoSDK-Public/_packaging/Duo-SDK-Feed/maven/v1'
         }
     }
 }
 ```
 
-* (Android) Register the plugin in the main activity
-
 ## Usage
-Usage of the plugin is fairly simple, as it has just two methods: `login` and `logout`.
+The plugin exposes `login`, `logout`, and `logoutAll` methods.
 
 ### Login
 ```typescript
-import {Plugins} from '@capacitor/core';
-
-const {MsAuthPlugin} = Plugins;
+import { MsAuthPlugin } from '@recognizebv/capacitor-plugin-msauth';
 
 const result = await MsAuthPlugin.login({
     clientId: '<client id>',
@@ -84,7 +91,7 @@ const result = await MsAuthPlugin.login({
     authorityType: '<AAD/B2C/CIAM>',
     authorityUrl: '<To sign the user into a specific CIAM tenant, configure with a specific authority. For example: https://xxx.ciamlogin.com/dddd5555-eeee-6666-ffff-00001111aaaa>',
     extraQueryParameters: { 'ui_locales': 'el' }, // optionally set UI language
-    forceInteractive: true // optionally, force interactive even when logged in (e.g when you want to open a Reset Password flow)
+    forceInteractive: true, // optionally, force interactive even when logged in (e.g when you want to open a Reset Password flow)
     preferEphemeralSession: true // iOS only, set prefersEphemeralWebBrowserSession, to prevent warning popup and not share sessions with Safari
 });
 
@@ -93,9 +100,7 @@ const accessToken = result.accessToken;
 
 ### Logout
 ```typescript
-import {Plugins} from '@capacitor/core';
-
-const {MsAuthPlugin} = Plugins;
+import { MsAuthPlugin } from '@recognizebv/capacitor-plugin-msauth';
 
 await MsAuthPlugin.logout({
     clientId: '<client id>',

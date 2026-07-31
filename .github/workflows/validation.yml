@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-node@v3
         with:
           node-version: '22'
-      - run: npm install
+      - run: npm ci
       - run: npm run lint
 
   verify-web:
@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v3
         with:
           node-version: '22'
-      - run: npm install
+      - run: npm ci
       - run: npm run verify:web
 
   verify-android:
@@ -42,7 +42,7 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
-      - run: npm install
+      - run: npm ci
       - run: npm run verify:android
 
   verify-ios:
@@ -52,5 +52,6 @@ jobs:
       - uses: actions/setup-node@v3
         with:
           node-version: '22'
-      - run: npm install
+      - run: npm ci
+      - run: xcodebuild -version
       - run: npm run verify:ios

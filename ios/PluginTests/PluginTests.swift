@@ -1,16 +1,17 @@
 import XCTest
 import Capacitor
+#if SWIFT_PACKAGE
+@testable import RecognizebvCapacitorPluginMsauth
+#else
 @testable import Plugin
+#endif
 
-class PluginTests: XCTestCase {
+final class PluginTests: XCTestCase {
+    func testPluginMetadata() {
+        let plugin = MsAuthPlugin()
 
-    override func setUp() {
-        super.setUp()
-        // Put setup code here. This method is called before the invocation of each test method in the class.
-    }
-
-    override func tearDown() {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
-        super.tearDown()
+        XCTAssertEqual(plugin.identifier, "MsAuthPlugin")
+        XCTAssertEqual(plugin.jsName, "MsAuthPlugin")
+        XCTAssertEqual(plugin.pluginMethods.map(\.name), ["login", "logout", "logoutAll"])
     }
 }

@@ -10,6 +10,8 @@ node_modules/
 Pods
 Build
 xcuserdata
+.swiftpm/
+Package.resolved
 
 # macOS files
 .DS_Store
