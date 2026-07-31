@@ -2,6 +2,7 @@ package nl.recognize.msauthplugin;
 
 import android.Manifest;
 import android.util.Log;
+import android.content.Intent;
 
 import androidx.annotation.Nullable;
 import androidx.annotation.NonNull;
@@ -254,7 +255,10 @@ public class MsAuthPlugin extends Plugin {
         if (!forceInteractive && result.getCurrentAccount() != null) {
             try {
                 IAccount currAccount = result.getCurrentAccount();
-                String currPolicy = (String) Objects.requireNonNull(currAccount.getClaims()).get("tfp");
+                Map<String, ?> claims = Objects.requireNonNull(currAccount.getClaims());
+                String currPolicy = claims.containsKey("tfp") ?
+                        (String) claims.get("tfp") :
+                        (String) claims.get("trustFrameworkPolicy");
                 String currUrl = this.authority + "/" + this.tenant + "/" + currPolicy;
                 if (!authorityUrl.equals(currUrl)) {
                     Logger.info("using current account authority url, due to mismatch. This is probably due to 2FA/Biometric");
@@ -298,11 +302,26 @@ public class MsAuthPlugin extends Plugin {
         String primaryEmail = "";
 
         if (acc != null) {
-            username = acc != null ? acc.getUsername() : null; // returns "missing from response token"
+            username = acc.getUsername();
+
             Map<String, ?> claims = acc.getClaims();
-            if (claims != null && claims.containsKey("emails")) {
-                List<String> emails = (List<String>) claims.get("emails");
-                if (emails != null && !emails.isEmpty()) {
+            if (claims != null) {
+                Object emailsClaim = claims.get("emails");
+                List<String> emails = new ArrayList<String>();
+
+                if (emailsClaim instanceof List<?>) {
+                    List<?> emailList = (List<?>) emailsClaim;
+
+                    for (Object item : emailList) {
+                        if (item instanceof String) {
+                            emails.add((String) item);
+                        }
+                    }
+                } else if (emailsClaim instanceof String) {
+                    emails.add((String) emailsClaim);
+                }
+
+                if (!emails.isEmpty()) {
                     primaryEmail = emails.get(0);
                 }
             }
@@ -319,11 +338,15 @@ public class MsAuthPlugin extends Plugin {
                     @Override
                     public void onCancel() {
                         Logger.info("Login cancelled");
+                        stopAuthForegroundService();
                         callback.tokenReceived(null);
                     }
 
                     @Override
                     public void onSuccess(IAuthenticationResult authenticationResult) {
+                        Logger.info("Login successful");
+                        stopAuthForegroundService();
+
                         TokenResult tokenResult = new TokenResult();
 
                         IAccount account = authenticationResult.getAccount();
@@ -337,6 +360,7 @@ public class MsAuthPlugin extends Plugin {
                     @Override
                     public void onError(MsalException ex) {
                         Logger.error("Unable to acquire token interactively", ex);
+                        stopAuthForegroundService();
                         callback.tokenReceived(null);
                     }
                 }
@@ -353,6 +377,7 @@ public class MsAuthPlugin extends Plugin {
             params.withLoginHint(loginHint != null ? loginHint : defaultHint);
         }
 
+        startAuthForegroundService();
         context.acquireToken(params.build());
     }
 
@@ -389,10 +414,19 @@ public class MsAuthPlugin extends Plugin {
         );
 
         this.tenant = tenant;
-        if (knownAuthorities != null) {
+        if (knownAuthorities != null && knownAuthorities.length() > 0) {
             this.authority = knownAuthorities.getString(0);
+        } else if (authorityUrl != null && authorityUrl.length() > 0) {
+            // Derive the host from the supplied authorityUrl (strip any path).
+            try {
+                java.net.URL parsed = new java.net.URL(authorityUrl);
+                this.authority = parsed.getProtocol() + "://" + parsed.getHost();
+            } catch (java.net.MalformedURLException ex) {
+                Logger.warn("Unable to parse authorityUrl for authority fallback: " + authorityUrl);
+                this.authority = "https://login.microsoftonline.com";
+            }
         } else {
-            this.authority = "https://emergowealth.b2clogin.com";
+            this.authority = "https://login.microsoftonline.com";
         }
 
         if (!this.authority.startsWith("https://")) {
@@ -465,5 +499,22 @@ public class MsAuthPlugin extends Plugin {
         }
 
         return config;
+    }
+
+    private void startAuthForegroundService() {
+        try {
+            Intent svcIntent = new Intent(getContext(), MsalAuthForegroundService.class);
+            androidx.core.content.ContextCompat.startForegroundService(getContext(), svcIntent);
+        } catch (Exception ex) {
+            Logger.warn("Unable to start auth foreground service: " + ex.getMessage());
+        }
+    }
+
+    private void stopAuthForegroundService() {
+        try {
+            getContext().stopService(new Intent(getContext(), MsalAuthForegroundService.class));
+        } catch (Exception ex) {
+            Logger.warn("Unable to stop auth foreground service: " + ex.getMessage());
+        }
     }
 }
