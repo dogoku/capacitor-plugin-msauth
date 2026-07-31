@@ -5,12 +5,13 @@ This plugin contains an implementation of MSAL for Capacitor.
 
 Version 5 of this plugin requires:
 
-* Capacitor 8
+* Capacitor 8; Capacitor 8.5 or newer is required for the UIScene lifecycle used with Xcode 27
 * Node.js 22 or newer
 * Android API 24 or newer, with compile and target SDK 36
 * iOS 15 or newer and Xcode 26 or newer
 
 The iOS implementation supports both Swift Package Manager and CocoaPods. New Capacitor 8 applications use Swift Package Manager by default.
+Applications built with Xcode 27 must adopt the UIScene lifecycle. Run `npx cap migrate` in the application project to apply Capacitor's scene migration.
 
 ## Installation
 * `yarn add @recognizebv/capacitor-plugin-msauth`
@@ -39,12 +40,8 @@ The iOS implementation supports both Swift Package Manager and CocoaPods. New Ca
 </array>
 ```
 * (iOS) Add `import RecognizebvCapacitorPluginMsauth` to the top of the AppDelegate file to ensure that the library is linked
-* (iOS) if your app's AppDelegate already implements a `application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey : Any] = [:]) -> Bool` function, you should add the following code inside this method:
-```swift
-if MsAuthPlugin.checkAppOpen(url: url, options: options) == true {
-    return true
-}
-```
+* (iOS) The plugin automatically handles MSAL redirect URLs forwarded by Capacitor from either `AppDelegate` or `SceneDelegate`. Keep Capacitor's generated delegate proxy calls intact and do not also call `MsAuthPlugin.checkAppOpen`, because MSAL must process each redirect URL exactly once.
+* (iOS) If a custom app delegate or scene delegate does not forward URL callbacks to Capacitor, call `MsAuthPlugin.checkAppOpen` exactly once from that custom callback.
 
 * (Android) In the `AndroidManifest.xml` file, append the following code within the `<application>` section:
 ```xml

@@ -15,6 +15,33 @@ public class MsAuthPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "logout", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "logoutAll", returnType: CAPPluginReturnPromise)
     ]
+    var appOpenHandler: (URL, [UIApplication.OpenURLOptionsKey: Any]) -> Bool = MsAuthPlugin.checkAppOpen
+    private var openURLObserver: NSObjectProtocol?
+
+    @objc override public func load() {
+        if let openURLObserver {
+            NotificationCenter.default.removeObserver(openURLObserver)
+        }
+
+        openURLObserver = NotificationCenter.default.addObserver(
+            forName: .capacitorOpenURL,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let self,
+                  let (url, options) = MsAuthPlugin.appOpenParameters(from: notification) else {
+                return
+            }
+
+            _ = self.appOpenHandler(url, options)
+        }
+    }
+
+    deinit {
+        if let openURLObserver {
+            NotificationCenter.default.removeObserver(openURLObserver)
+        }
+    }
 
     @objc func login(_ call: CAPPluginCall) {
         guard let context = createContextFromPluginCall(call) else {
@@ -410,30 +437,20 @@ public class MsAuthPlugin: CAPPlugin, CAPBridgedPlugin {
             url, sourceApplication: options[UIApplication.OpenURLOptionsKey.sourceApplication] as? String
         )
     }
+
+    static func appOpenParameters(from notification: Notification) -> (URL, [UIApplication.OpenURLOptionsKey: Any])? {
+        guard let payload = notification.object as? [String: Any],
+              let url = payload["url"] as? URL else {
+            return nil
+        }
+
+        let options = payload["options"] as? [UIApplication.OpenURLOptionsKey: Any] ?? [:]
+        return (url, options)
+    }
 }
 
 enum AuthorityType: String {
     case aad
     case b2c
     case ciam
-}
-
-extension UIApplicationDelegate {
-    func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
-        MsAuthPlugin.checkAppOpen(url: url, options: options)
-    }
-}
-
-@available(iOS 13.0, *)
-extension UISceneDelegate {
-    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
-        guard let urlContext = URLContexts.first else {
-            return
-        }
-
-        let url = urlContext.url
-        let sourceApp = urlContext.options.sourceApplication
-
-        MSALPublicClientApplication.handleMSALResponse(url, sourceApplication: sourceApp)
-    }
 }
