@@ -66,7 +66,7 @@ public class MsAuthPlugin: CAPPlugin {
                 return
             }
 
-            self.acquireTokenSilently(applicationContext: context, scopes: scopes, account: currentAccount, ephemeral: ephemeral, loginHint: loginHint, extraQueryParameters: extraQueryParameters, completion: completion)
+            self.acquireTokenSilently(applicationContext: context, scopes: scopes, account: currentAccount, promptType: promptType, ephemeral: ephemeral, loginHint: loginHint, extraQueryParameters: extraQueryParameters, completion: completion)
         }
     }
 
@@ -125,7 +125,13 @@ public class MsAuthPlugin: CAPPlugin {
 
         do {
             let accounts = try context.allAccounts()
-            var completed = 0
+
+            if accounts.isEmpty {
+                call.resolve()
+                return
+            }
+
+            let state = LogoutAllState(total: accounts.count)
 
             accounts.forEach {
                 let wvParameters = MSALWebviewParameters(authPresentationViewController: bridgeViewController)
@@ -134,17 +140,17 @@ public class MsAuthPlugin: CAPPlugin {
                 signoutParameters.signoutFromBrowser = false // set this to true if you also want to signout from browser or webview
 
                 context.signout(with: $0, signoutParameters: signoutParameters, completionBlock: {(_, error) in
-                    completed += 1
-
                     if let error = error {
                         print("Unable to logout: \(error)")
 
-                        call.reject("Unable to logout")
+                        state.finishWithError {
+                            call.reject("Unable to logout")
+                        }
 
                         return
                     }
 
-                    if completed == accounts.count {
+                    state.finishSuccess {
                         call.resolve()
                     }
                 })
@@ -216,6 +222,52 @@ public class MsAuthPlugin: CAPPlugin {
     }
 
     typealias AccountCompletion = (MSALAccount?) -> Void
+
+    /// Thread-safe state tracker for `logoutAll`. Ensures the first terminal
+    /// callback (success or error) resolves/rejects the call exactly once,
+    /// even when sign-out completions arrive concurrently from multiple accounts.
+    private final class LogoutAllState {
+        private let lock = NSLock()
+        private let total: Int
+        private var succeeded: Int = 0
+        private var finished: Bool = false
+
+        init(total: Int) {
+            self.total = total
+        }
+
+        func finishSuccess(_ onComplete: () -> Void) {
+            lock.lock()
+            if finished {
+                lock.unlock()
+                return
+            }
+
+            succeeded += 1
+            if succeeded < total {
+                lock.unlock()
+                return
+            }
+
+            finished = true
+            lock.unlock()
+
+            onComplete()
+        }
+
+        func finishWithError(_ onComplete: () -> Void) {
+            lock.lock()
+            if finished {
+                lock.unlock()
+                return
+            }
+
+            finished = true
+            lock.unlock()
+
+            onComplete()
+        }
+    }
 
     func loadCurrentAccount(applicationContext: MSALPublicClientApplication, completion: @escaping AccountCompletion) {
         let msalParameters = MSALParameters()
@@ -309,7 +361,7 @@ public class MsAuthPlugin: CAPPlugin {
         }
     }
 
-    func acquireTokenSilently(applicationContext: MSALPublicClientApplication, scopes: [String], account: MSALAccount, ephemeral: Bool, loginHint: String?, extraQueryParameters: [String: String]? = nil, completion: @escaping (MSALResult?) -> Void) {
+    func acquireTokenSilently(applicationContext: MSALPublicClientApplication, scopes: [String], account: MSALAccount, promptType: MSALPromptType, ephemeral: Bool, loginHint: String?, extraQueryParameters: [String: String]? = nil, completion: @escaping (MSALResult?) -> Void) {
         let parameters = MSALSilentTokenParameters(scopes: scopes, account: account)
 
         applicationContext.acquireTokenSilent(with: parameters) { (result, error) in
@@ -321,7 +373,7 @@ public class MsAuthPlugin: CAPPlugin {
 
                     if nsError.code == MSALError.interactionRequired.rawValue {
                         DispatchQueue.main.async {
-                            self.acquireTokenInteractively(applicationContext: applicationContext, scopes: scopes, promptType: .promptIfNecessary, ephemeral: ephemeral, loginHint: loginHint, extraQueryParameters: extraQueryParameters, completion: completion)
+                            self.acquireTokenInteractively(applicationContext: applicationContext, scopes: scopes, promptType: promptType, ephemeral: ephemeral, loginHint: loginHint, extraQueryParameters: extraQueryParameters, completion: completion)
                         }
                         return
                     }
