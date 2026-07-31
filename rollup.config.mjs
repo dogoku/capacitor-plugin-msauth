@@ -7,6 +7,7 @@ export default {
       name: 'capacitorMsAuth',
       globals: {
         '@capacitor/core': 'capacitorExports',
+        '@azure/msal-browser': 'msalBrowser',
       },
       sourcemap: true,
       inlineDynamicImports: true,
@@ -18,5 +19,5 @@ export default {
       inlineDynamicImports: true,
     },
   ],
-  external: ['@capacitor/core'],
+  external: ['@capacitor/core', '@azure/msal-browser'],
 };
